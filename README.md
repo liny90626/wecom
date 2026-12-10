@@ -21,7 +21,7 @@ Fork 维护与修复贡献：**LinKy**
 
 ## Fork 修改说明
 
-本 fork 基于原作者 [`YanHaidao/wecom`](https://github.com/Yanhaidao/wecom)，由 **LinKy** 维护兼容性修复、问题复现、回归验证和文档。当前版本为 `3.0.0-15`，生产基线为 OpenClaw `2026.7.1-2`（2026-10-02 从 9.7 回退，此后只支持这一个版本）；版本规则为 `3.0.0-<构建号>`。
+本 fork 基于原作者 [`YanHaidao/wecom`](https://github.com/Yanhaidao/wecom)，由 **LinKy** 维护兼容性修复、问题复现、回归验证和文档。当前版本为 `3.0.0-18`，生产基线为 OpenClaw `2026.7.1-2`（2026-10-02 从 9.7 回退，此后只支持这一个版本）；版本规则为 `3.0.0-<构建号>`。
 
 维护重点：Bot WS 长任务可靠投递（合并接管、ACK/流窗口兜底、分片与去重）、Bot/Agent 双通道、多账号隔离、企业微信协作能力，以及媒体白名单、运行时上下文围栏和生产配置回归。上游官方仓库是独立架构重建，本 fork 只移植经过验证的改动，不整树替换。版本详情见 [`changelog/`](./changelog/)。
 
@@ -316,6 +316,15 @@ npm run compat:check   # 对生产版 2026.7.1-2 跑 typecheck + 全量测试（
 ## 📋 本 fork 近期更新
 
 > 以下展示本 fork 的近期维护修复与实验性改动；原仓库历史版本仍保留在 [changelog/ 目录](./changelog/) 中，便于回溯。
+
+#### 📌 3.0.0-18（2026-12-10，LinKy fork）
+
+用户打开聊天窗口不再触发模型推理：
+- 企微在用户当天首次进入会话时推送 `enter_chat`；账号没有配置 `welcomeText`（未设置、空串、纯空白）时，原先会把 `[event:enter_chat]` 当成用户消息跑一轮 agent，模型常返回空内容，进而触发重试、模型降级和会话模型偏移；
+- 现在这种情况只记一行 `[wecom-b3] welcome-skipped` 日志，不进 agent；
+- 配置了 `welcomeText` 的账号照旧直接回欢迎语；其他消息与事件不变。
+
+详见 [`changelog/v3.0.0-18.md`](./changelog/v3.0.0-18.md)。
 
 #### 📌 3.0.0-17（2026-10-19，LinKy fork）
 

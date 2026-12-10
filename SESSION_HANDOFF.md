@@ -1,12 +1,13 @@
 # SESSION HANDOFF - OpenClaw WeCom 插件维护
 
-> 最后更新：2026-10-19（3.0.0-17）
+> 最后更新：2026-12-10（3.0.0-18）
 >
 > 本文件只保留当前可执行信息。早期版本流水账、已经关闭的排查过程和旧测试数字不再重复；需要历史细节时查看 git log 与 changelog。
 
 ## 0. 先读结论
 
-- 当前发布版本 **3.0.0-17**：对抗式检查后的 8 项稳定性 / 速度修复（见 2.-17）。已打 tag、已打包，**生产未部署**，现网保持原样。
+- 当前发布版本 **3.0.0-18**：未配置 `welcomeText` 的账号收到 `enter_chat` 时不再跑 agent 轮次（见 2.-18）。已打 tag、已打包，由维护者人工部署。
+- 上一版 **3.0.0-17**：对抗式检查后的 8 项稳定性 / 速度修复（见 2.-17）。已打 tag、已打包，**生产未部署**，现网保持原样。
 - 上一版 **3.0.0-16**：修复气泡偶发变成「已收到新消息，合并思考」后再无回复（企微系统事件帧抢占用户回合，见 2.-16）。已打 tag、已打包，未部署。
 - 上一版 **3.0.0-15**：生产 OpenClaw 在 9.7 上问题较多，**已回退到 2026.7.1-2，此后只支持这一个版本**，其他版本不考虑兼容。本版撤掉 9.x 专用代码，做了一轮对抗式检查与性能、稳定性提升，并对照官方补齐多附件、附件下载失败降级等（见 2.-15）。`3.0.0-14` 只是发给维护者的验收候选包，未打 tag、未发布，内容全部并入 3.0.0-15。
 - 上一版 **3.0.0-13**：曾把生产升级到 2026.9.7（见 2.-13，已作废，仅留作 9.x 资料）。
@@ -61,13 +62,21 @@
 
 ### 发布状态
 
-- 当前版本号 `3.0.0-17`，包文件为 `yanhaidao-wecom-3.0.0-17.tgz`（指纹见第 7 节），tag `released/3.0.0-17` 已推送 fork，生产未部署。上一版 `3.0.0-16`、`3.0.0-15`（tag 已推送）。上一版 `3.0.0-12` 的包与现网验收包逐字节一致（SHA-256 `9a247864…deea4`）。
+- 当前版本号 `3.0.0-18`，包文件为 `yanhaidao-wecom-3.0.0-18.tgz`（指纹见第 7 节），tag `released/3.0.0-18` 已推送 fork，待人工部署。上一版 `3.0.0-17`、`3.0.0-16`、`3.0.0-15`（tag 已推送）。上一版 `3.0.0-12` 的包与现网验收包逐字节一致（SHA-256 `9a247864…deea4`）。
 - `released/3.0.0-6` 至 `released/3.0.0-11` 已推送 fork；`released/3.0.0-12`、`-13`、`-15` 需在本地打 tag 推送（云端会话无权推 tag）；`3.0.0-14` 不打 tag。
 - `released/3.0.0-5`、`released/3.0.0-v1`、`released/3.0.0-v2` 已从本地与 fork 删除。
 - 版本规则：`3.0.0-<构建号>`，构建号递增；tag `released/<版本>`；只推 fork。
 - origin 停在 `133773f`（上游 v3.0.0，2026-09-05 对账，见第 8 节），无本仓库的 tag；始终只读，从未推送。
 
 ## 2. 当前候选改动
+
+### 2.-18 enter_chat 不触发推理（3.0.0-18）
+
+- **现象**（现场报告，2026-12-09 至 12-10）：用户每天首次打开聊天，`[event:enter_chat]` 跑一轮 agent，deepseek-flash 常返回空 → 重试 → 降级 sonnet-5-5 → 会话模型偏移。
+- **更正**：2.-17 写的「生产配了 `welcomeText`」不成立，现场 9 个账号都没配。
+- **修复**（`src/transport/bot-ws/sdk-adapter.ts` `dispatchEvent`）：`inboundKind === "welcome"` 且 `welcomeText?.trim()` 为空时记 `[wecom-b3] welcome-skipped` 并返回。有欢迎语时仍走原来的静态直发，同样不进 agent。因此 `welcome` 现在不会再到达 dispatcher；`dispatcher.ts` 的 `isSystemInbound` 仍为 `auth_change_event` 所需，保留。
+- **不要改回**：`enter_chat` 留在 `DISPATCHABLE_EVENT_TYPES`，它是静态欢迎语的入口。
+- **官方未合并**：git HEAD `2b8c84e`（2026-10-19，文档、表格技能更新 + `@wecom/cli` ^1.3.4，`src` 无改动）、npm `2026.10.30`，待单独评估；`UPSTREAM_BASELINE.json` 因此未动，`upstream:check` 会继续提示。
 
 ### 2.-17 对抗式检查：稳定性与速度（3.0.0-17）
 
@@ -91,7 +100,7 @@
 - `Content-Length` 已超限时仍先下到上限才拒；未核实企微 CDN 是否返回该头。
 - 不同 peer 共用一个 sessionKey（如 `session.dmScope="main"`）时，B 的消息会中止 A 的 run 而 A 的气泡不被接管。生产若每个 peer 独立会话则不适用。
 - 适配器 `stop()` 时丢弃 1 秒合并窗口里的媒体帧，气泡停在「正在思考中」；只在重连失败替换适配器时发生。
-- 系统帧在用户回合结束、final 推送重试尚未完成的窗口里到达，仍会经 `activate` 取消剩余分片重试。生产配了 `welcomeText`，只剩 `auth_change_event` 可能触发。
+- 系统帧在用户回合结束、final 推送重试尚未完成的窗口里到达，仍会经 `activate` 取消剩余分片重试。自 3.0.0-18 起 `enter_chat` 不再进 dispatcher，只剩 `auth_change_event` 可能触发。
 - `markExternalActivity` 缺 `isEvent` 守卫（卡片事件回合上会空转一个 3 秒轮询直到 settle）。
 - Agent 媒体上传 / 下载固定 15 s 超时、不读 `media.downloadTimeoutMs`；长回复某一段失败后仍继续发后续段；网关 stop 等待凭据预热；MCP 地址缓存对 HTTP 401/403 不失效；webhook 车道多附件串行下载。
 
@@ -104,7 +113,7 @@
 - **修复**（`src/runtime/dispatcher.ts`）：`isSystemInbound(event)` 且 peer 上有非系统的 pending 回合时直接返回（先 `unregisterTransportRetire`、`markReplyDispatchSettled`），日志 `[wecom-b3] system-inbound-skipped`。前驱内容未被并入（`previousPendingDropped`）时，`claimPeerHandoff` 在调用 `registerActiveBotWsReplyHandle` 之前先以 `new-inbound-unmerged` 通知旧 handle（handle 只认第一次收到的原因）。`src/app/index.ts` 里写死的 `reason: "new-inbound"` 是 B3 门禁匹配的字面量，不要改。未合并文案改为「已收到新消息，本条未处理完，如仍需要请重新发送。」。
 - **不要改回**：系统事件帧永远不能中止用户回合；`template-card-event` 是用户操作，仍可接管。
 - **排查入口**：再出现时在日志里找同一 peer、同一时刻的 `[wecom-ws] frame … cmd=aibot_event_callback` 与 `system-inbound-skipped` / `superseded … reason=`。若没有事件帧而仍出现「合并思考」，说明还有别的接管来源，需保留该时段完整日志。
-- **未改**：未配置静态 `welcomeText` 时 `enter_chat` 仍会跑一轮 agent，回复大概率超过 5 秒发不出去；不影响用户消息。
+- 当时未改的「未配置 `welcomeText` 时 `enter_chat` 仍跑一轮 agent」已在 3.0.0-18 修复（见 2.-18）。
 
 ### 2.-15 对照官方补齐与回归复查（3.0.0-15）
 
@@ -424,6 +433,14 @@ src/transport/bot-ws/sdk-adapter.ts
 - 不在渲染层做模糊语义去重；判断重复前先区分同一 item 快照、跨 item flush、真实模型重复和重复投递。
 
 ## 7. 当前验证证据
+
+### 3.0.0-18 发布验证（2026-12-10）
+
+- OpenClaw 2026.7.1-2：tsc 0 错误，全量 Vitest 69 个文件 / 919 个用例通过；B1 / B2 / B3 READY；build、verify-dist、`git diff --check` 通过。
+- 新增 3 个用例（`welcomeText` 未设置 / 空串 / 纯空白：不派发、不发任何内容、有日志，随后的文本消息照常派发），修复前全部失败。配置了欢迎语直发、`template_card_event` 与 `auth_change_event` 照常派发由既有用例覆盖。
+- 两次 `npm pack` 一致：`yanhaidao-wecom-3.0.0-18.tgz`，258 个文件、630,811 bytes，无测试文件。SHA-256 `b165705ebe475399cdd0285b20e297be74b333badc5d8fa484231fc18ac6e9ca`，npm shasum `a18b816636b96beeae5377b563938f3f245a2219`。
+- 隔离安装（临时状态目录 + 生产形状四账号配置）：install、`config validate`、`plugins inspect`（loaded，3.0.0-18）、`channels list` 通过。本机 I/O 慢时 7.1-2 的解包会撞上 120 秒上限（3.0.0-17 的包同样复现），重试即可，与包内容无关。
+- 未做：真实企微客户端验收；未在现网日志确认空响应与降级消失。
 
 ### 3.0.0-17 发布验证（2026-10-19）
 

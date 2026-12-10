@@ -1644,6 +1644,75 @@ describe("BotWsSdkAdapter", () => {
     expect(unhandledRejections).toHaveLength(0);
   });
 
+  it.each([
+    ["unset", undefined],
+    ["empty", ""],
+    ["blank", "  \n "],
+  ])("skips enter_chat without an agent run when welcomeText is %s", async (_label, welcomeText) => {
+    const runtime = {
+      account: {
+        accountId: "acc-1",
+        bot: {
+          wsConfigured: true,
+          ws: { botId: "bot-1", secret: "secret-1" },
+          config: { welcomeText },
+        },
+      },
+      store: new InMemoryRuntimeStore(),
+      mediaService: { prefetchFirstAttachment: vi.fn() },
+      handleEvent: vi.fn().mockResolvedValue(undefined),
+      updateTransportSession: vi.fn(),
+      touchTransportSession: vi.fn(),
+      recordOperationalIssue: vi.fn(),
+    };
+    const log = { info: vi.fn(), warn: vi.fn(), error: vi.fn() };
+
+    new BotWsSdkAdapter(runtime as any, log as any).start();
+
+    sdkMockState.client?.emit("event", {
+      cmd: "aibot_event_callback",
+      headers: { req_id: "req-enter" },
+      body: {
+        msgid: "msg-enter",
+        msgtype: "event",
+        chattype: "single",
+        from: { userid: "user-1" },
+        event: { eventtype: "enter_chat" },
+      },
+    });
+    await waitForAsyncCallbacks();
+
+    expect(runtime.handleEvent).not.toHaveBeenCalled();
+    expect(sdkMockState.client?.replyWelcome).not.toHaveBeenCalled();
+    expect(sdkMockState.client?.replyStream).not.toHaveBeenCalled();
+    expect(sdkMockState.client?.sendMessage).not.toHaveBeenCalled();
+    expect(log.info).toHaveBeenCalledWith(
+      "[wecom-b3] welcome-skipped account=acc-1 messageId=msg-enter peer=direct:user-1",
+    );
+
+    // The message the user types next still reaches the agent.
+    sdkMockState.client?.emit("message", {
+      cmd: "aibot_msg_callback",
+      headers: { req_id: "req-text" },
+      body: {
+        msgid: "msg-text",
+        msgtype: "text",
+        chattype: "single",
+        from: { userid: "user-1" },
+        text: { content: "你好" },
+      },
+    });
+    await waitForAsyncCallbacks();
+
+    expect(runtime.handleEvent).toHaveBeenCalledTimes(1);
+    expect(runtime.handleEvent).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: "msg-text", inboundKind: "text", text: "你好" }),
+      expect.anything(),
+    );
+    expect(runtime.recordOperationalIssue).not.toHaveBeenCalled();
+    expect(unhandledRejections).toHaveLength(0);
+  });
+
   it("does not start an agent run when WeCom hands this bot to a new connection", async () => {
     const runtime = {
       account: {

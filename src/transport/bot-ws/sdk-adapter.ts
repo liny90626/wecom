@@ -119,7 +119,8 @@ const ENTER_CHECK_UPDATE_REPLY_CMD = "ww_ai_robot_enter_event";
  * `[event:<类型>]`、peer 常常落成 unknown。改用白名单后，将来新出现的事件类型
  * 默认不再误入 agent 通道；需要处理时再显式加进来。
  *
- * `enter_chat` 是本 fork 的欢迎语入口，必须保留。
+ * `enter_chat` 是本 fork 的欢迎语入口，必须保留；账号没配 `welcomeText` 时
+ * 由 `dispatchEvent` 跳过，不进 agent。
  */
 const DISPATCHABLE_EVENT_TYPES = new Set([
   "enter_chat",
@@ -478,9 +479,17 @@ export class BotWsSdkAdapter {
       const botAccount = this.runtime.account.bot;
       if (!botAccount) return;
 
-      const staticWelcomeText =
-        event.inboundKind === "welcome" ? botAccount.config.welcomeText?.trim() : undefined;
-      if (staticWelcomeText) {
+      if (event.inboundKind === "welcome") {
+        const staticWelcomeText = botAccount.config.welcomeText?.trim();
+        if (!staticWelcomeText) {
+          // Opening the chat is not user input: without a configured welcome
+          // there is nothing to say and nothing for the model to answer.
+          this.log.info?.(
+            `[wecom-b3] welcome-skipped account=${this.runtime.account.accountId} messageId=${event.messageId} peer=${event.conversation.peerKind}:${event.conversation.peerId}`,
+          );
+          replyHandle.markDispatchSettled?.();
+          return;
+        }
         try {
           this.log.info?.(
             `[wecom-ws] static welcome reply account=${this.runtime.account.accountId} messageId=${event.messageId} peer=${event.conversation.peerKind}:${event.conversation.peerId} len=${staticWelcomeText.length}`,

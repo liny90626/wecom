@@ -6,6 +6,7 @@
 
 ## 0. 先读结论
 
+- **main 领先 `released/3.0.0-18`**：移植官方 2026.10.30 的在线表格技能并适配生产 Windows（见 2.-19）。未改版本号、未打 tag，等维护者决定发版。
 - 当前发布版本 **3.0.0-18**：未配置 `welcomeText` 的账号收到 `enter_chat` 时不再跑 agent 轮次（见 2.-18）。已打 tag、已打包，由维护者人工部署。
 - 上一版 **3.0.0-17**：对抗式检查后的 8 项稳定性 / 速度修复（见 2.-17）。已打 tag、已打包，**生产未部署**，现网保持原样。
 - 上一版 **3.0.0-16**：修复气泡偶发变成「已收到新消息，合并思考」后再无回复（企微系统事件帧抢占用户回合，见 2.-16）。已打 tag、已打包，未部署。
@@ -70,13 +71,40 @@
 
 ## 2. 当前候选改动
 
+### 2.-19 官方 2026.10.30 评估与合并（main，未发版）
+
+2026-12-10 对账：git `3b1cbe3..2b8c84e`（1 个提交）与 npm `2026.9.15..2026.10.30` 的 dist、技能逐项比对。
+
+**合并**：`skills/wecomcli-sheet` 整体换成官方 10.30 版（19 个文件）。从 5 个接口扩到 63 条命令：样式、边框、行列与区域操作、条件格式、筛选、数据验证、保护区域、查找替换、版本回滚、浮动图片、公式试算、本地表格处理。
+
+**为什么锁定的 `@wecom/cli` 1.2.0 能用**：命令目录由企微服务端下发并缓存（`cache/catalog.json`、`service_*.json`），不随 CLI 版本走。1.2.0 与 1.3.4 各自拉到的目录逐字节相同；技能里 63 条 `sheet` 命令全部存在；可解析的 JSON 示例逐个按线上请求 schema 校验通过。上传用的 `x-wecom-file-upload` / `x-wecom-octet-stream` 1.2.0 已支持。CLI 继续锁 1.2.0（1.3 沙箱问题见第 8 节，未变）。
+
+**对官方原文的适配（下次同步不要覆盖）**：
+- `.xls` 转换：官方写 `wecom-cli parser office convert`，该命令在 1.2.0 / 1.3.4 都不存在，改为 LibreOffice 命令行转换。
+- `table style update` 去掉 `filter_button`：线上 schema 只有 `add` 接受它，且 `additionalProperties: false`。
+- `scripts/recalc.py`：官方版在 Windows 必崩（`socket.AF_UNIX` 不存在）；补 Windows 宏目录（`%APPDATA%`）、默认安装目录查找、整个进程树的超时；没装 soffice 且首次运行时返回 JSON 错误而不是 traceback。
+- `scripts/collect.py`、`recalc.py`：stdout 固定 UTF-8。Windows 管道默认 GBK，表格里有 emoji 就会抛 `UnicodeEncodeError`。7.1-2 的 exec 输出解码先试 UTF-8，兼容。
+- 命令写 `python`（Windows 通常没有 `python3`），并注明 Linux / macOS 的替代。
+
+**不合并**：
+- dist 的 `config.current()` / `mutateConfigFile` 兼容层：本 fork 早已用 `getWecomRuntimeConfig()`；`logoutAccount` 本 fork 没有。
+- `wecomcli-doc`：官方这次的改动 9.15 就有，本 fork 已移植且修了官方的错误路径。
+- `wecomcli-smartsheet` / `wecomcli-disk`：只是示例脱敏；smartsheet 还引用了包里不存在的 `smart-sheet-file-download.md`，并把 `wwgroup` 改成与其余文档不一致的 `ww_group`。
+- wecom-cli 仓库里更新的日程 / 会议技能（2026-10-27）：官方插件尚未发布，等它进插件包再评估。
+
+**依赖与代价**：生产机需 Python + `openpyxl`（已确认）；本地数据分析另需 `pandas`，公式重算和 `.xls` 转换另需 LibreOffice，缺了只影响对应功能。官方新建流程改为「导入后再用接口设样式并回读」，比 9.15 的「本地设好样式再导入」多若干次 CLI 调用，新建表格会变慢。
+
+**已验证**：候选包在 7.1-2 隔离目录安装、`config validate`、`plugins inspect`（loaded）、`channels list` 四账号、`skills info wecomcli-sheet`（Ready）通过。本次没有改 TypeScript，未重跑全量 Vitest（3.0.0-18 为 919 通过）。
+
+**未验证**：没有真实企微凭据，未实际调用新接口，机器人是否对这些接口都有权限需现场确认；LibreOffice 重算只用桩程序模拟了 Linux / Windows 两条分支。
+
 ### 2.-18 enter_chat 不触发推理（3.0.0-18）
 
 - **现象**（现场报告，2026-12-09 至 12-10）：用户每天首次打开聊天，`[event:enter_chat]` 跑一轮 agent，deepseek-flash 常返回空 → 重试 → 降级 sonnet-5-5 → 会话模型偏移。
 - **更正**：2.-17 写的「生产配了 `welcomeText`」不成立，现场 9 个账号都没配。
 - **修复**（`src/transport/bot-ws/sdk-adapter.ts` `dispatchEvent`）：`inboundKind === "welcome"` 且 `welcomeText?.trim()` 为空时记 `[wecom-b3] welcome-skipped` 并返回。有欢迎语时仍走原来的静态直发，同样不进 agent。因此 `welcome` 现在不会再到达 dispatcher；`dispatcher.ts` 的 `isSystemInbound` 仍为 `auth_change_event` 所需，保留。
 - **不要改回**：`enter_chat` 留在 `DISPATCHABLE_EVENT_TYPES`，它是静态欢迎语的入口。
-- **官方未合并**：git HEAD `2b8c84e`（2026-10-19，文档、表格技能更新 + `@wecom/cli` ^1.3.4，`src` 无改动）、npm `2026.10.30`，待单独评估；`UPSTREAM_BASELINE.json` 因此未动，`upstream:check` 会继续提示。
+- 官方 `2b8c84e` / npm `2026.10.30` 的评估与合并见 2.-19。
 
 ### 2.-17 对抗式检查：稳定性与速度（3.0.0-17）
 
@@ -613,6 +641,7 @@ npx vitest run \
 - 上游同步度：官方 git HEAD 之后没有我们未同步的功能提交。
 - 2026-10-01 复核：git HEAD 仍是 3b1cbe3；npm 有 **2026.9.15**（未推送到 git），dist 与 8.17 相同，只改了 `wecomcli-doc`（已移植，见 2.-13）与 `wecomcli-sheet`（已移植；新建表格需要生产机有 Python + openpyxl，维护者已确认）。`check-official-updates` 只看 git，发版前另用 `npm view @wecom/wecom-openclaw-plugin` 复核。官方对 OpenClaw 9.x 零适配。社区 PR #188（`turnAdoptionLifecycle`）不移植，原因见 2.-13。`@wecom/cli` 1.3.x 不升级：1.3.0 给 CLI 加了读写沙箱（只能访问工作目录 + 系统临时目录），我们以私有状态目录作为 CLI 工作目录，agent 工作区文件会被拒绝；另外 1.3.0 修了遥测携带 JSON 载荷原文的隐私问题。升级需先重新设计 CLI 的工作目录。**2026-10-01 用户决定保持 1.2.0（精确锁定）**。以后要升级的前提：1.3 沙箱的可读写范围固定为「进程 cwd + 固定临时目录（Unix `/tmp`，Windows `LocalAppData\Temp`，刻意不读 TMP/TEMP）」，配置目录一律拒绝，且**没有任何环境变量或参数可以扩展**（见 wecom-cli 源码 `crates/wecom-cli/src/config.rs` 的 `pinned_temp_dir`，以及 e2e 用例 `sandbox_paths/002`、`008`）。唯一可行的做法是让 `runCli` 以会话的 agent 工作区为 cwd（工具上下文 `OpenClawPluginToolContext.workspaceDir`，7.1-2 与 9.7 都有），并核对入站附件的落盘位置是否在 cwd 或固定临时目录之内。
 - 2026-10-02 复核：git HEAD 仍是 3b1cbe3，npm 最新仍是 2026.9.15。逐项对照官方运行代码后补齐了多附件、附件下载失败降级（含超时配置）、正文不带加密 URL、`auth_change_event` 说明、Windows `~\` 路径（见 2.-15）；不跟进的项及原因同见 2.-15。
+- 2026-12-10 复核：git HEAD `2b8c84e`，npm `2026.10.30`，`@wecom/cli` 1.3.4，SDK 1.0.7。合并与不合并的清单见 2.-19。
 - 2026-09-02 对账 YanHaidao/wecom（origin）自分叉点 b4e297a 起的 25 个提交：Bot WS 车道没有必须补的修复；已移植 0d85ccb（Agent 车道字节切分）与 b28611d（1100ms 分片节流）；markdown.format 系列是 Agent 车道新功能、Bot WS 不需要；上游对 2026.8.x 零适配。
 - 2026-09-05 对账上游 `v3.0.0`（133773f）：它是以官方 2026.8.17 为主线的整体重建，不是增量。取了治理层三件（THIRD_PARTY_NOTICES、UPSTREAM_BASELINE、upstream:check）；未取的及原因见 changelog/v3.0.0-5.md 第三节（官方车道、schema 严格化、setup contract、wecom diagnose、结构化日志）。要再取时逐项评估、单独立项，不整树替换。
 

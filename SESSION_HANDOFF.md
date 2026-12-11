@@ -1,13 +1,13 @@
 # SESSION HANDOFF - OpenClaw WeCom 插件维护
 
-> 最后更新：2026-12-10（3.0.0-18）
+> 最后更新：2026-12-10（3.0.0-19）
 >
 > 本文件只保留当前可执行信息。早期版本流水账、已经关闭的排查过程和旧测试数字不再重复；需要历史细节时查看 git log 与 changelog。
 
 ## 0. 先读结论
 
-- **main 领先 `released/3.0.0-18`**：移植官方 2026.10.30 的在线表格技能并适配生产 Windows（见 2.-19）。未改版本号、未打 tag，等维护者决定发版。
-- 当前发布版本 **3.0.0-18**：未配置 `welcomeText` 的账号收到 `enter_chat` 时不再跑 agent 轮次（见 2.-18）。已打 tag、已打包，由维护者人工部署。
+- 当前发布版本 **3.0.0-19**：官方 2026.10.30 在线表格技能 + Windows 适配（见 2.-19），运行代码与 3.0.0-18 相同。已打 tag、已打包，由维护者人工部署。
+- 上一版 **3.0.0-18**：未配置 `welcomeText` 的账号收到 `enter_chat` 时不再跑 agent 轮次（见 2.-18）。已打 tag、已打包，由维护者人工部署。
 - 上一版 **3.0.0-17**：对抗式检查后的 8 项稳定性 / 速度修复（见 2.-17）。已打 tag、已打包，**生产未部署**，现网保持原样。
 - 上一版 **3.0.0-16**：修复气泡偶发变成「已收到新消息，合并思考」后再无回复（企微系统事件帧抢占用户回合，见 2.-16）。已打 tag、已打包，未部署。
 - 上一版 **3.0.0-15**：生产 OpenClaw 在 9.7 上问题较多，**已回退到 2026.7.1-2，此后只支持这一个版本**，其他版本不考虑兼容。本版撤掉 9.x 专用代码，做了一轮对抗式检查与性能、稳定性提升，并对照官方补齐多附件、附件下载失败降级等（见 2.-15）。`3.0.0-14` 只是发给维护者的验收候选包，未打 tag、未发布，内容全部并入 3.0.0-15。
@@ -63,7 +63,7 @@
 
 ### 发布状态
 
-- 当前版本号 `3.0.0-18`，包文件为 `yanhaidao-wecom-3.0.0-18.tgz`（指纹见第 7 节），tag `released/3.0.0-18` 已推送 fork，待人工部署。上一版 `3.0.0-17`、`3.0.0-16`、`3.0.0-15`（tag 已推送）。上一版 `3.0.0-12` 的包与现网验收包逐字节一致（SHA-256 `9a247864…deea4`）。
+- 当前版本号 `3.0.0-19`，包文件为 `yanhaidao-wecom-3.0.0-19.tgz`（指纹见第 7 节），tag `released/3.0.0-19` 已推送 fork，待人工部署。上一版 `3.0.0-18`、`3.0.0-17`、`3.0.0-16`、`3.0.0-15`（tag 已推送）。上一版 `3.0.0-12` 的包与现网验收包逐字节一致（SHA-256 `9a247864…deea4`）。
 - `released/3.0.0-6` 至 `released/3.0.0-11` 已推送 fork；`released/3.0.0-12`、`-13`、`-15` 需在本地打 tag 推送（云端会话无权推 tag）；`3.0.0-14` 不打 tag。
 - `released/3.0.0-5`、`released/3.0.0-v1`、`released/3.0.0-v2` 已从本地与 fork 删除。
 - 版本规则：`3.0.0-<构建号>`，构建号递增；tag `released/<版本>`；只推 fork。
@@ -71,7 +71,7 @@
 
 ## 2. 当前候选改动
 
-### 2.-19 官方 2026.10.30 评估与合并（main，未发版）
+### 2.-19 官方 2026.10.30 评估与合并（3.0.0-19）
 
 2026-12-10 对账：git `3b1cbe3..2b8c84e`（1 个提交）与 npm `2026.9.15..2026.10.30` 的 dist、技能逐项比对。
 
@@ -94,7 +94,7 @@
 
 **依赖与代价**：生产机需 Python + `openpyxl`（已确认）；本地数据分析另需 `pandas`，公式重算和 `.xls` 转换另需 LibreOffice，缺了只影响对应功能。官方新建流程改为「导入后再用接口设样式并回读」，比 9.15 的「本地设好样式再导入」多若干次 CLI 调用，新建表格会变慢。
 
-**已验证**：候选包在 7.1-2 隔离目录安装、`config validate`、`plugins inspect`（loaded）、`channels list` 四账号、`skills info wecomcli-sheet`（Ready）通过。本次没有改 TypeScript，未重跑全量 Vitest（3.0.0-18 为 919 通过）。
+**已验证**：候选包在 7.1-2 隔离目录安装、`config validate`、`plugins inspect`（loaded）、`channels list` 四账号、`skills info wecomcli-sheet`（Ready）通过。发版时的全量验证见第 7 节「3.0.0-19 发布验证」。
 
 **未验证**：没有真实企微凭据，未实际调用新接口，机器人是否对这些接口都有权限需现场确认；LibreOffice 重算只用桩程序模拟了 Linux / Windows 两条分支。
 
@@ -462,6 +462,14 @@ src/transport/bot-ws/sdk-adapter.ts
 
 ## 7. 当前验证证据
 
+### 3.0.0-19 发布验证（2026-12-10）
+
+- OpenClaw 2026.7.1-2：tsc 0 错误，全量 Vitest 69 个文件 / 919 个用例通过；B1 / B2 / B3 READY；build、verify-dist、`git diff --check` 通过。
+- 技能：63 条 `sheet` 命令全部存在于线上命令目录，可解析的 JSON 示例逐个按线上请求 schema 核对通过。两个 Python 脚本用真实 `openpyxl` 运行，GBK 管道输出正常；`recalc.py` 的 Linux / Windows 分支与超时用桩程序模拟通过。
+- 两次 `npm pack` 一致：`yanhaidao-wecom-3.0.0-19.tgz`，272 个文件、699,680 bytes，无测试文件。SHA-256 `877bd33a9784dad95ea190cd6a57d7b3ffbca9783ba95215f6c1ae89a76e8e39`，npm shasum `f2267cdea95436e4c4185c6cc2e4cd497ae539ce`。
+- 隔离安装（临时状态目录 + 生产形状四账号配置）：install、`config validate`、`plugins inspect`（loaded，3.0.0-19）、`channels list`、`skills info wecomcli-sheet`（Ready）通过。
+- 未做：真实企微凭据下调用新接口（机器人是否有全部权限待现场确认）；真实 Windows + LibreOffice 运行脚本；真实企微客户端验收。
+
 ### 3.0.0-18 发布验证（2026-12-10）
 
 - OpenClaw 2026.7.1-2：tsc 0 错误，全量 Vitest 69 个文件 / 919 个用例通过；B1 / B2 / B3 READY；build、verify-dist、`git diff --check` 通过。
@@ -641,6 +649,7 @@ npx vitest run \
 - 上游同步度：官方 git HEAD 之后没有我们未同步的功能提交。
 - 2026-10-01 复核：git HEAD 仍是 3b1cbe3；npm 有 **2026.9.15**（未推送到 git），dist 与 8.17 相同，只改了 `wecomcli-doc`（已移植，见 2.-13）与 `wecomcli-sheet`（已移植；新建表格需要生产机有 Python + openpyxl，维护者已确认）。`check-official-updates` 只看 git，发版前另用 `npm view @wecom/wecom-openclaw-plugin` 复核。官方对 OpenClaw 9.x 零适配。社区 PR #188（`turnAdoptionLifecycle`）不移植，原因见 2.-13。`@wecom/cli` 1.3.x 不升级：1.3.0 给 CLI 加了读写沙箱（只能访问工作目录 + 系统临时目录），我们以私有状态目录作为 CLI 工作目录，agent 工作区文件会被拒绝；另外 1.3.0 修了遥测携带 JSON 载荷原文的隐私问题。升级需先重新设计 CLI 的工作目录。**2026-10-01 用户决定保持 1.2.0（精确锁定）**。以后要升级的前提：1.3 沙箱的可读写范围固定为「进程 cwd + 固定临时目录（Unix `/tmp`，Windows `LocalAppData\Temp`，刻意不读 TMP/TEMP）」，配置目录一律拒绝，且**没有任何环境变量或参数可以扩展**（见 wecom-cli 源码 `crates/wecom-cli/src/config.rs` 的 `pinned_temp_dir`，以及 e2e 用例 `sandbox_paths/002`、`008`）。唯一可行的做法是让 `runCli` 以会话的 agent 工作区为 cwd（工具上下文 `OpenClawPluginToolContext.workspaceDir`，7.1-2 与 9.7 都有），并核对入站附件的落盘位置是否在 cwd 或固定临时目录之内。
 - 2026-10-02 复核：git HEAD 仍是 3b1cbe3，npm 最新仍是 2026.9.15。逐项对照官方运行代码后补齐了多附件、附件下载失败降级（含超时配置）、正文不带加密 URL、`auth_change_event` 说明、Windows `~\` 路径（见 2.-15）；不跟进的项及原因同见 2.-15。
+- 2026-12-10 更正（`@wecom/cli` 1.3.x 沙箱）：上文「agent 工作区文件会被拒绝」不准确。`runCli` 的 cwd 是 `resolveCliStateDir()`（`OPENCLAW_STATE_DIR` 或 `~/.openclaw`），状态目录内的工作区与附件仍可访问，只有状态目录和系统临时目录之外的文件会被拒（1.3.4 实测 `893006`，1.2.0 不检查路径）。升级前要查生产各 agent 的 `workspace` 路径；另注意 1.3.x 下载默认落到 cwd（状态目录根下）。升级收益是遥测不再携带 JSON 载荷原文。
 - 2026-12-10 复核：git HEAD `2b8c84e`，npm `2026.10.30`，`@wecom/cli` 1.3.4，SDK 1.0.7。合并与不合并的清单见 2.-19。
 - 2026-09-02 对账 YanHaidao/wecom（origin）自分叉点 b4e297a 起的 25 个提交：Bot WS 车道没有必须补的修复；已移植 0d85ccb（Agent 车道字节切分）与 b28611d（1100ms 分片节流）；markdown.format 系列是 Agent 车道新功能、Bot WS 不需要；上游对 2026.8.x 零适配。
 - 2026-09-05 对账上游 `v3.0.0`（133773f）：它是以官方 2026.8.17 为主线的整体重建，不是增量。取了治理层三件（THIRD_PARTY_NOTICES、UPSTREAM_BASELINE、upstream:check）；未取的及原因见 changelog/v3.0.0-5.md 第三节（官方车道、schema 严格化、setup contract、wecom diagnose、结构化日志）。要再取时逐项评估、单独立项，不整树替换。

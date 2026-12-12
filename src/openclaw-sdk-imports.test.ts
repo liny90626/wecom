@@ -22,6 +22,7 @@ const ALLOWED_OPENCLAW_MODULES = new Set([
   "openclaw/plugin-sdk/core",
   "openclaw/plugin-sdk/error-runtime",
   "openclaw/plugin-sdk/media-runtime",
+  "openclaw/plugin-sdk/provider-catalog-runtime",
   "openclaw/plugin-sdk/reply-runtime",
   "openclaw/plugin-sdk/routing",
   "openclaw/plugin-sdk/runtime-env",

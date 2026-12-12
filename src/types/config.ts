@@ -157,4 +157,6 @@ export type WecomConfig = {
   network?: WecomNetworkConfig;
   routing?: WecomRoutingConfig;
   dynamicAgents?: WecomDynamicAgentsConfig;
+  /** Send the OpenClaw session id as Anthropic `metadata.user_id` (default true). */
+  upstreamSessionAffinity?: boolean;
 };

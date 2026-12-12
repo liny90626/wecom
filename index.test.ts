@@ -13,6 +13,7 @@ describe("wecom plugin register", () => {
     const on = vi.fn();
     const api = {
       runtime: {},
+      config: {},
       registerChannel,
       registerHttpRoute,
       registerTool,

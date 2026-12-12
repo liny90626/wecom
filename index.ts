@@ -12,6 +12,7 @@ import {
 import { registerWecomDocTools } from "./src/capability/doc/tool.js";
 import { createWeComMcpToolFactory } from "./src/capability/mcp/index.js";
 import { wecomPlugin } from "./src/channel.js";
+import { registerSessionAffinityProviders } from "./src/capability/session-affinity/index.js";
 import { handleWecomWebhookRequest } from "./src/monitor.js";
 import { setWecomRuntime } from "./src/runtime.js";
 import { isWecomBotWsSource } from "./src/runtime/source-registry.js";
@@ -81,6 +82,7 @@ const plugin = {
     registerWecomCalendarTools(api);
     api.registerTool(createWeComMcpToolFactory(), { name: "wecom_mcp" });
     api.registerTool(createWeComCliToolFactory(), { name: CLI_TOOL_NAME });
+    registerSessionAffinityProviders(api);
 
     // Authorization is warmed independently from the first business call. A
     // failed warmup is logged and left for the tool to report on demand.

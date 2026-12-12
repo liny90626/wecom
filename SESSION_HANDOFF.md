@@ -1,12 +1,13 @@
 # SESSION HANDOFF - OpenClaw WeCom 插件维护
 
-> 最后更新：2026-12-10（3.0.0-19）
+> 最后更新：2026-12-11（3.0.0-30）
 >
 > 本文件只保留当前可执行信息。早期版本流水账、已经关闭的排查过程和旧测试数字不再重复；需要历史细节时查看 git log 与 changelog。
 
 ## 0. 先读结论
 
-- 当前发布版本 **3.0.0-19**：官方 2026.10.30 在线表格技能 + Windows 适配（见 2.-19），运行代码与 3.0.0-18 相同。已打 tag、已打包，由维护者人工部署。
+- 当前发布版本 **3.0.0-30**：给发往自定义 Claude Messages 接口的请求带上 `metadata.user_id`，修复经 New API → sub2api 中转时缓存命中率低（见 2.-30）。版本号按维护者要求从 19 跳到 30，20–29 不使用。已打 tag、已打包，由维护者人工部署。
+- 上一版 **3.0.0-19**：官方 2026.10.30 在线表格技能 + Windows 适配（见 2.-19），运行代码与 3.0.0-18 相同。已打 tag、已打包，由维护者人工部署。
 - 上一版 **3.0.0-18**：未配置 `welcomeText` 的账号收到 `enter_chat` 时不再跑 agent 轮次（见 2.-18）。已打 tag、已打包，由维护者人工部署。
 - 上一版 **3.0.0-17**：对抗式检查后的 8 项稳定性 / 速度修复（见 2.-17）。已打 tag、已打包，**生产未部署**，现网保持原样。
 - 上一版 **3.0.0-16**：修复气泡偶发变成「已收到新消息，合并思考」后再无回复（企微系统事件帧抢占用户回合，见 2.-16）。已打 tag、已打包，未部署。
@@ -63,13 +64,23 @@
 
 ### 发布状态
 
-- 当前版本号 `3.0.0-19`，包文件为 `yanhaidao-wecom-3.0.0-19.tgz`（指纹见第 7 节），tag `released/3.0.0-19` 已推送 fork，待人工部署。上一版 `3.0.0-18`、`3.0.0-17`、`3.0.0-16`、`3.0.0-15`（tag 已推送）。上一版 `3.0.0-12` 的包与现网验收包逐字节一致（SHA-256 `9a247864…deea4`）。
+- 当前版本号 `3.0.0-30`，包文件为 `yanhaidao-wecom-3.0.0-30.tgz`（指纹见第 7 节），tag `released/3.0.0-30` 已推送 fork，待人工部署。上一版 `3.0.0-19`、`3.0.0-18`、`3.0.0-17`、`3.0.0-16`、`3.0.0-15`（tag 已推送）。上一版 `3.0.0-12` 的包与现网验收包逐字节一致（SHA-256 `9a247864…deea4`）。
 - `released/3.0.0-6` 至 `released/3.0.0-11` 已推送 fork；`released/3.0.0-12`、`-13`、`-15` 需在本地打 tag 推送（云端会话无权推 tag）；`3.0.0-14` 不打 tag。
 - `released/3.0.0-5`、`released/3.0.0-v1`、`released/3.0.0-v2` 已从本地与 fork 删除。
-- 版本规则：`3.0.0-<构建号>`，构建号递增；tag `released/<版本>`；只推 fork。
+- 版本规则：`3.0.0-<构建号>`，构建号递增（2026-12-11 起从 30 继续，20–29 跳过）；tag `released/<版本>`；只推 fork。
 - origin 停在 `133773f`（上游 v3.0.0，2026-09-05 对账，见第 8 节），无本仓库的 tag；始终只读，从未推送。
 
 ## 2. 当前候选改动
+
+### 2.-30 上游会话粘性：metadata.user_id（3.0.0-30）
+
+现象：经 New API → sub2api 中转 Claude，同一用户 5 分钟内连续提问也命不中提示缓存。生产 session：`dmScope: per-channel-peer`、idle 1440 分钟；9 个机器人各对应一个 agent，OpenClaw 会话本身是粘性的。
+
+根因：sub2api（`gateway_service.go` 的 `GenerateSessionHash`）优先用 `metadata.user_id` 中的 `session_id` 粘账号，没有时对带 `cache_control` 的消息做哈希；OpenClaw 7.1-2 从不发 `metadata.user_id`（`provider-stream-*.js` 只在 `options.metadata.user_id` 存在时写入，无配置项），且缓存标记每轮打在最新一条用户消息上，所以每轮哈希都不同、可能换账号。New API 最新版原样转发 `metadata`。
+
+修复：`src/capability/session-affinity/`。对 `models.providers` 中 `api`（或任一模型的 `api`）为 `anthropic-messages`、且 `resolveOwningPluginIdsForProvider` 查不到所有者的 provider，`registerProvider({ id, label, auth: [], wrapStreamFn })`；包装函数在 `model.api` 为 `anthropic-messages` 且有 `options.sessionId` 时设置 `options.metadata.user_id = {"device_id":<固定 sha256>,"account_uuid":"","session_id":<sessionId>}`，已有 `user_id` 不覆盖。开关 `channels.wecom.upstreamSessionAffinity`，默认开启（维护者选定），作用于整个网关。新增 SDK 子路径 `openclaw/plugin-sdk/provider-catalog-runtime`（7.1-2 与 9.1 都导出）。
+
+注意：注册同 id provider 后，该 provider 的其他运行时钩子也会查到本插件，但本插件只实现 `wrapStreamFn`，端到端对比请求体未见差异。每个插件加载面都会注册一次，所以启动日志 `[wecom] upstream session affinity: …` 可能出现多次。
 
 ### 2.-19 官方 2026.10.30 评估与合并（3.0.0-19）
 
@@ -461,6 +472,15 @@ src/transport/bot-ws/sdk-adapter.ts
 - 不在渲染层做模糊语义去重；判断重复前先区分同一 item 快照、跨 item flush、真实模型重复和重复投递。
 
 ## 7. 当前验证证据
+
+### 3.0.0-30 发布验证（2026-12-11）
+
+- OpenClaw 2026.7.1-2 与 2026.9.1：tsc 0 错误，全量 Vitest 70 个文件 / 923 个用例通过；B1 / B2 / B3 READY；build、verify-dist、`git diff --check` 通过。
+- 9.1 的 Claude Messages 传输同样读取 `options.metadata.user_id`（只核对了源码，未在 9.1 上实际跑对话）。
+- 端到端（7.1-2，本地假 Claude 接口记录请求，不需要真实 key）：同一用户连续两轮 `session_id` 相同且等于会话 ID，换用户则不同；API key 照常发出；关闭开关后请求体除 `metadata` 外与开启时完全一致；内置 `anthropic` 不被注册。
+- 两次 `npm pack` 一致：`yanhaidao-wecom-3.0.0-30.tgz`，273 个文件、701,093 bytes，无测试文件。SHA-256 `99e9e0d07b7694dd4d8473cb0eacabe3544c448427775a81ae054f09d4654837`，npm shasum `3aaef9e3f2a08d992c3ce84bd6688ed4d5321674`。
+- 隔离安装（临时状态目录 + 生产形状四账号配置 + 生产 session 配置）：install、`config validate`、`plugins inspect --runtime`（3.0.0-30，loaded，providers `it-server`，diagnostics 为空）、`channels list` 四账号，以及用正式包跑三轮对话核对 `session_id`，均通过。
+- 未做：经真实 New API / sub2api 的线上验证（需部署后看 sub2api 日志或缓存命中率）；真实企微客户端验收。
 
 ### 3.0.0-19 发布验证（2026-12-10）
 

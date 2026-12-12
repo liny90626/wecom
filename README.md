@@ -21,7 +21,7 @@ Fork 维护与修复贡献：**LinKy**
 
 ## Fork 修改说明
 
-本 fork 基于原作者 [`YanHaidao/wecom`](https://github.com/Yanhaidao/wecom)，由 **LinKy** 维护兼容性修复、问题复现、回归验证和文档。当前版本为 `3.0.0-19`，生产基线为 OpenClaw `2026.7.1-2`（2026-10-02 从 9.7 回退，此后只支持这一个版本）；版本规则为 `3.0.0-<构建号>`。
+本 fork 基于原作者 [`YanHaidao/wecom`](https://github.com/Yanhaidao/wecom)，由 **LinKy** 维护兼容性修复、问题复现、回归验证和文档。当前版本为 `3.0.0-30`，生产基线为 OpenClaw `2026.7.1-2`（2026-10-02 从 9.7 回退，此后只支持这一个版本）；版本规则为 `3.0.0-<构建号>`。
 
 维护重点：Bot WS 长任务可靠投递（合并接管、ACK/流窗口兜底、分片与去重）、Bot/Agent 双通道、多账号隔离、企业微信协作能力，以及媒体白名单、运行时上下文围栏和生产配置回归。上游官方仓库是独立架构重建，本 fork 只移植经过验证的改动，不整树替换。版本详情见 [`changelog/`](./changelog/)。
 
@@ -316,6 +316,16 @@ npm run compat:check   # 对生产版 2026.7.1-2 跑 typecheck + 全量测试（
 ## 📋 本 fork 近期更新
 
 > 以下展示本 fork 的近期维护修复与实验性改动；原仓库历史版本仍保留在 [changelog/ 目录](./changelog/) 中，便于回溯。
+
+#### 📌 3.0.0-30（2026-12-11，LinKy fork）
+
+修复经 New API → sub2api 中转 Claude 时提示缓存命中率低（同一个人连续几句话也命中不了）：
+- 原因：OpenClaw 不带 `metadata.user_id`，sub2api 只能按「最新一条用户消息」算粘性哈希，每句话都不同，请求会被分到不同的上游账号；
+- 现在插件给发往自定义 Claude Messages 接口（`models.providers` 里 `api` 为 `anthropic-messages`、且不归其他插件所有的 provider）的请求带上 `metadata.user_id`，其中 `session_id` 为 OpenClaw 会话 ID，同一 agent 里的同一个人固定在同一个上游账号；
+- 默认开启，作用于整个网关的所有会话；在 `channels.wecom` 下设 `"upstreamSessionAffinity": false` 并重启网关即可关闭；
+- 版本号从 3.0.0-19 直接跳到 3.0.0-30，中间号不使用。
+
+详见 [`changelog/v3.0.0-30.md`](./changelog/v3.0.0-30.md)。
 
 #### 📌 3.0.0-19（2026-12-10，LinKy fork）
 

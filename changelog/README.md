@@ -4,6 +4,8 @@
 
 ## 本 fork 维护版本
 
+- [`3.0.0-30`](./v3.0.0-30.md)（发布 tag `released/3.0.0-30`）：给发往自定义 Claude Messages 接口的请求带上 `metadata.user_id`（OpenClaw 会话 ID），让 sub2api 把同一 agent 里的同一个人固定在同一个上游账号，修复提示缓存命中率低；默认开启，`channels.wecom.upstreamSessionAffinity: false` 关闭。版本号从 19 跳到 30。
+
 - [`3.0.0-19`](./v3.0.0-19.md)（发布 tag `released/3.0.0-19`）：移植官方 2026.10.30 在线表格技能（63 条命令），修正其在 Windows 上的脚本问题与两处失效命令 / 参数；`@wecom/cli` 仍锁定 1.2.0。
 
 - [`3.0.0-18`](./v3.0.0-18.md)（发布 tag `released/3.0.0-18`）：未配置 `welcomeText` 的账号收到 `enter_chat` 时不再跑 agent 轮次，消除由此引发的空回复重试、模型降级与会话模型偏移。
